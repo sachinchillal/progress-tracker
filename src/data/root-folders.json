@@ -1,0 +1,122 @@
+[
+  {
+    "id": 1,
+    "name": "LLD1",
+    "description": "LLD1 folder",
+    "children": [
+      {
+        "id": 4,
+        "name": "1",
+        "description": "",
+        "children": [
+          {
+            "id": 5,
+            "name": "2",
+            "description": "",
+            "children": [],
+            "items": [
+              {
+                "id": 2,
+                "name": "hello",
+                "description": "Descc",
+                "checkboxValues": {
+                  "3": 3
+                }
+              },
+              {
+                "id": 3,
+                "name": "Hello",
+                "description": "sdffs",
+                "checkboxValues": {
+                  "3": 4
+                }
+              }
+            ]
+          }
+        ],
+        "items": []
+      }
+    ],
+    "items": [
+      {
+        "id": 1,
+        "name": "hello",
+        "description": "12",
+        "checkboxValues": {
+          "2": 4
+        }
+      }
+    ]
+  },
+  {
+    "id": 2,
+    "name": "LLD2",
+    "description": "LLD2 folder",
+    "children": [],
+    "items": [
+      {
+        "id": 9,
+        "name": "class 1",
+        "description": ""
+      }
+    ]
+  },
+  {
+    "id": 3,
+    "name": "LLD3",
+    "description": "LLD3 folder",
+    "children": [
+      {
+        "id": 7,
+        "name": "class 9 asg",
+        "description": "",
+        "children": [],
+        "items": [
+          {
+            "id": 4,
+            "name": "1",
+            "description": "",
+            "checkboxValues": {
+              "1": 4,
+              "2": 4,
+              "3": 4
+            }
+          },
+          {
+            "id": 5,
+            "name": "2",
+            "description": ""
+          },
+          {
+            "id": 6,
+            "name": "3",
+            "description": ""
+          },
+          {
+            "id": 7,
+            "name": "4",
+            "description": ""
+          },
+          {
+            "id": 8,
+            "name": "5",
+            "description": ""
+          }
+        ]
+      },
+      {
+        "id": 8,
+        "name": "class 9 asg 2",
+        "description": "",
+        "children": [],
+        "items": []
+      }
+    ]
+  },
+  {
+    "id": 6,
+    "name": "LLD3 folder",
+    "description": "LLD3 folder description",
+    "children": []
+  }
+]

@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Progress Tracker</title>
+  <script src="https://cdn.jsdelivr.net/npm/marked@12.0.0/marked.min.js"></script>
+  <!-- Highlight.js for syntax highlighting -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+  <!-- GitHub Markdown CSS for beautiful markdown styling -->
+  <link rel="stylesheet"
+    href="https://cdnjs.cloudflare.com/ajax/libs/github-markdown-css/5.5.1/github-markdown-dark.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+</head>
+
+<body class="bg-gray-900 text-white">
+  <div class="container m-4">
+    <a href="/" class="text-blue-500">
+      <h1 class="text-2xl font-bold">Progress Tracker</h1>
+    </a>
+    <div id="input-form" class="mt-6">
+      <div class="flex items-center gap-2 flex-wrap">
+        <h2 class="text-lg font-semibold text-gray-100">Folders</h2>
+        <button type="button" id="add-root-folder"
+          class="text-xs px-2 py-0.5 rounded bg-gray-700 text-gray-300 hover:bg-gray-600">+ Root folder</button>
+      </div>
+      <div id="root-folder-form-container" class="mt-2 hidden">
+        <form id="create-folder-form" data-root-folder-form class="flex flex-wrap items-end gap-2 max-w-md">
+          <div>
+            <label class="block text-xs text-gray-400 mb-0.5">Name</label>
+            <input type="text" id="folder-name" name="name" required placeholder="Root folder name"
+              class="w-40 px-2 py-1 text-sm rounded bg-gray-800 border border-gray-600 text-white" />
+          </div>
+          <div>
+            <label class="block text-xs text-gray-400 mb-0.5">Description (optional)</label>
+            <input type="text" id="folder-description" name="description" placeholder="Description"
+              class="w-40 px-2 py-1 text-sm rounded bg-gray-800 border border-gray-600 text-white" />
+          </div>
+          <button type="submit"
+            class="px-2 py-1 text-sm rounded bg-blue-600 text-white hover:bg-blue-700">Create</button>
+          <button type="button" id="cancel-root-folder"
+            class="px-2 py-1 text-sm rounded bg-gray-600 text-white hover:bg-gray-500">Cancel</button>
+        </form>
+      </div>
+    </div>
+    <div id="root-folders-tree" class="mt-4"></div>
+  </div>
+
+  <script>
+    const endpoints = {
+      ROOT_FOLDERS: '/api/root-folders',
+      CHECKBOX_CONFIG: '/api/checkbox-config',
+    };
+
+    init();
+
+    let checkboxConfig = null;
+
+    async function init() {
+      checkboxConfig = await getCheckboxConfig();
+      getRootFolders();
+
+      // Create root folder: toggle form and cancel
+      document.getElementById('add-root-folder').addEventListener('click', () => {
+        document.querySelectorAll('[data-subfolder-form-container]').forEach(el => el.classList.add('hidden'));
+        document.querySelectorAll('[data-item-form-container]').forEach(el => el.classList.add('hidden'));
+        const container = document.getElementById('root-folder-form-container');
+        container.classList.toggle('hidden');
+      });
+      document.getElementById('cancel-root-folder').addEventListener('click', () => {
+        document.getElementById('root-folder-form-container').classList.add('hidden');
+      });
+      document.getElementById('create-folder-form').addEventListener('submit', handleCreateFolder);
+
+      // Delegated handlers for folder tree (Add subfolder, Cancel, Create subfolder form)
+      const treeEl = document.getElementById('root-folders-tree');
+      treeEl.addEventListener('click', (e) => {
+        if (e.target.matches('[data-cancel-subfolder]')) {
+          e.target.closest('[data-subfolder-form-container]').classList.add('hidden');
+        } else if (e.target.matches('[data-add-subfolder]')) {
+          const row = e.target.closest('[data-folder-id]');
+          if (row) toggleSubfolderForm(parseInt(row.dataset.folderId, 10));
+        } else if (e.target.matches('[data-cancel-item]')) {
+          e.target.closest('[data-item-form-container]').classList.add('hidden');
+        } else if (e.target.matches('[data-add-item]')) {
+          const row = e.target.closest('[data-folder-id]');
+          if (row) toggleItemForm(parseInt(row.dataset.folderId, 10));
+        }
+      });
+      treeEl.addEventListener('change', (e) => {
+        if (e.target.matches('[data-item-dropdown]')) {
+          handleItemDropdownChange(e.target);
+        }
+      });
+      treeEl.addEventListener('submit', (e) => {
+        if (e.target.matches('[data-subfolder-form]')) {
+          e.preventDefault();
+          handleCreateSubfolder(e, e.target);
+        } else if (e.target.matches('[data-item-form]')) {
+          e.preventDefault();
+          handleCreateItem(e, e.target);
+        }
+      });
+    }
+
+    function getCheckboxConfig() {
+      return fetch(endpoints.CHECKBOX_CONFIG)
+        .then((res) => {
+          if (!res.ok) throw new Error('Failed to fetch checkbox config');
+          return res.json();
+        })
+        .catch((err) => {
+          console.error(err);
+          return null;
+        });
+    }
+
+    function getRootFolders() {
+      fetch(endpoints.ROOT_FOLDERS)
+        .then(response => response.json())
+        .then(data => {
+          console.log(data);
+          renderRootFolders(data);
+        })
+        .catch(error => {
+          console.error('Error fetching root folders:', error);
+        });
+    }
+    function renderRootFolders(rootFolders) {
+      const container = document.getElementById('root-folders-tree');
+      container.innerHTML = renderFolderTree(rootFolders, 0);
+    }
+
+    function renderFolderTree(folders, depth) {
+      if (!folders || folders.length === 0) return '';
+      const paddingLeft = depth * 20 + 8;
+      return folders.map(folder => {
+        const hasChildren = folder.children && folder.children.length > 0;
+        const childrenHtml = hasChildren
+          ? `<div class="ml-4 border-l border-gray-600 pl-2">${renderFolderTree(folder.children, depth + 1)}</div>`
+          : '';
+        const items = folder.items || [];
+        const itemsHtml = items.length > 0
+          ? `<ul class="mt-1 ml-4 text-sm text-gray-400 space-y-1.5">${items.map(item => renderItem(item)).join('')}</ul>`
+          : '';
+        return `
+          <div class="py-1" data-folder-id="${folder.id}" style="padding-left: ${paddingLeft}px;">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="font-medium text-gray-200">${escapeHtml(folder.name)}</span>
+              ${folder.description ? `<span class="text-gray-500 text-sm">${escapeHtml(folder.description)}</span>` : ''}
+              <button type="button" data-add-subfolder class="text-xs px-2 py-0.5 rounded bg-gray-700 text-gray-300 hover:bg-gray-600">+ Subfolder</button>
+              <button type="button" data-add-item class="text-xs px-2 py-0.5 rounded bg-emerald-800 text-emerald-200 hover:bg-emerald-700">+ Item</button>
+            </div>
+            <div data-subfolder-form-container="${folder.id}" class="mt-1 hidden">
+              <form data-subfolder-form data-parent-id="${folder.id}" class="flex flex-wrap items-end gap-2 max-w-md">
+                <div>
+                  <label class="block text-xs text-gray-400 mb-0.5">Name</label>
+                  <input type="text" name="name" required placeholder="Subfolder name" class="w-40 px-2 py-1 text-sm rounded bg-gray-800 border border-gray-600 text-white" />
+                </div>
+                <div>
+                  <label class="block text-xs text-gray-400 mb-0.5">Description (optional)</label>
+                  <input type="text" name="description" placeholder="Description" class="w-40 px-2 py-1 text-sm rounded bg-gray-800 border border-gray-600 text-white" />
+                </div>
+                <button type="submit" class="px-2 py-1 text-sm rounded bg-blue-600 text-white hover:bg-blue-700">Create</button>
+                <button type="button" data-cancel-subfolder class="px-2 py-1 text-sm rounded bg-gray-600 text-white hover:bg-gray-500">Cancel</button>
+              </form>
+            </div>
+            <div data-item-form-container="${folder.id}" class="mt-1 hidden">
+              <form data-item-form data-folder-id="${folder.id}" class="flex flex-wrap items-end gap-2 max-w-md">
+                <div>
+                  <label class="block text-xs text-gray-400 mb-0.5">Title / Name</label>
+                  <input type="text" name="name" required placeholder="Item name" class="w-40 px-2 py-1 text-sm rounded bg-gray-800 border border-gray-600 text-white" />
+                </div>
+                <div>
+                  <label class="block text-xs text-gray-400 mb-0.5">Description (optional)</label>
+                  <input type="text" name="description" placeholder="Description" class="w-40 px-2 py-1 text-sm rounded bg-gray-800 border border-gray-600 text-white" />
+                </div>
+                <button type="submit" class="px-2 py-1 text-sm rounded bg-emerald-600 text-white hover:bg-emerald-700">Add item</button>
+                <button type="button" data-cancel-item class="px-2 py-1 text-sm rounded bg-gray-600 text-white hover:bg-gray-500">Cancel</button>
+              </form>
+            </div>
+            ${itemsHtml}
+            ${childrenHtml}
+          </div>`;
+      }).join('');
+    }
+
+    function renderItem(item) {
+      return `
+        <li class="border border-gray-800 rounded-md px-2 py-1 bg-gray-950/40">
+          <div>
+            <span class="text-gray-300">${escapeHtml(item.name)}</span>
+            ${item.description ? ` <span class="text-gray-500">— ${escapeHtml(item.description)}</span>` : ''}
+          </div>
+          ${renderItemCheckboxes(item)}
+        </li>`;
+    }
+
+    function renderItemCheckboxes(item) {
+      if (!checkboxConfig || !Array.isArray(checkboxConfig.checkboxes)) return '';
+
+      const values = checkboxConfig.values || {};
+      const valueEntries = Object.entries(values);
+      if (valueEntries.length === 0) return '';
+
+      const defaultValueId = valueEntries.some(([id]) => String(id) === '2') ? '2' : String(valueEntries[0][0]);
+
+      const controls = checkboxConfig.checkboxes.map((cb) => {
+        const current = (item.checkboxValues && item.checkboxValues[String(cb.id)] != null)
+          ? String(item.checkboxValues[String(cb.id)])
+          : defaultValueId;
+
+        const optionsHtml = valueEntries.map(([valueId, label]) => {
+          const selected = String(valueId) === String(current) ? ' selected' : '';
+          return `<option value="${escapeHtml(valueId)}"${selected}>${escapeHtml(label)}</option>`;
+        }).join('');
+
+        return `
+          <label class="flex items-center gap-2 text-xs text-gray-300 bg-gray-900 border border-gray-800 rounded px-2 py-1">
+            <span title="${escapeHtml(cb.description || '')}" class="whitespace-nowrap">${escapeHtml(cb.name)}</span>
+            <select
+              data-item-dropdown
+              data-item-id="${item.id}"
+              data-checkbox-id="${cb.id}"
+              class="bg-gray-800 border border-gray-700 rounded px-2 py-1 text-gray-100 min-w-[8rem]"
+            >
+              ${optionsHtml}
+            </select>
+          </label>`;
+      }).join('');
+
+      return `<div class="mt-2 flex flex-wrap gap-2">${controls}</div>`;
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = String(text ?? '');
+      return div.innerHTML;
+    }
+
+    function toggleSubfolderForm(parentId) {
+      const container = document.querySelector(`[data-subfolder-form-container="${parentId}"]`);
+      if (!container) return;
+      const isHidden = container.classList.contains('hidden');
+      document.querySelectorAll('[data-subfolder-form-container]').forEach(el => el.classList.add('hidden'));
+      document.querySelectorAll('[data-item-form-container]').forEach(el => el.classList.add('hidden'));
+      if (isHidden) container.classList.remove('hidden');
+    }
+
+    function toggleItemForm(folderId) {
+      const container = document.querySelector(`[data-item-form-container="${folderId}"]`);
+      if (!container) return;
+      const isHidden = container.classList.contains('hidden');
+      document.querySelectorAll('[data-subfolder-form-container]').forEach(el => el.classList.add('hidden'));
+      document.querySelectorAll('[data-item-form-container]').forEach(el => el.classList.add('hidden'));
+      if (isHidden) container.classList.remove('hidden');
+    }
+
+    function handleCreateItem(e, form) {
+      e.preventDefault();
+      const folderId = form.dataset.folderId;
+      const nameInput = form.querySelector('input[name="name"]');
+      const descInput = form.querySelector('input[name="description"]');
+      const payload = { name: nameInput.value.trim(), description: (descInput.value || '').trim() };
+      if (!payload.name) return;
+      fetch(`/api/folders/${folderId}/items`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      })
+        .then(res => {
+          if (!res.ok) throw new Error('Failed to add item');
+          return res.json();
+        })
+        .then(() => {
+          form.reset();
+          form.closest('[data-item-form-container]').classList.add('hidden');
+          getRootFolders();
+        })
+        .catch(err => {
+          alert(err.message || 'Error adding item.');
+        });
+    }
+
+    function handleCreateSubfolder(e, form) {
+      e.preventDefault();
+      const parentId = form.dataset.parentId;
+      const nameInput = form.querySelector('input[name="name"]');
+      const descInput = form.querySelector('input[name="description"]');
+      const payload = { name: nameInput.value.trim(), description: (descInput.value || '').trim() };
+      if (!payload.name) return;
+      fetch(`/api/folders/${parentId}/subfolders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      })
+        .then(res => {
+          if (!res.ok) throw new Error('Failed to create subfolder');
+          return res.json();
+        })
+        .then(() => {
+          form.reset();
+          form.closest('[data-subfolder-form-container]').classList.add('hidden');
+          getRootFolders();
+        })
+        .catch(err => {
+          alert(err.message || 'Error creating subfolder.');
+        });
+    }
+
+    function handleCreateFolder(e) {
+      e.preventDefault();
+      const form = e.target;
+      const nameInput = form.querySelector('input[name="name"]');
+      const descInput = form.querySelector('input[name="description"]');
+      const payload = { name: nameInput.value.trim(), description: (descInput.value || '').trim() };
+      if (!payload.name) return;
+      fetch(endpoints.ROOT_FOLDERS, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      })
+        .then(res => {
+          if (!res.ok) throw new Error('Failed to create folder');
+          return res.json();
+        })
+        .then(() => {
+          form.reset();
+          document.getElementById('root-folder-form-container').classList.add('hidden');
+          getRootFolders();
+        })
+        .catch(err => {
+          alert(err.message || 'Error creating folder.');
+        });
+    }
+
+    function handleItemDropdownChange(selectEl) {
+      const itemId = selectEl.dataset.itemId;
+      const checkboxId = selectEl.dataset.checkboxId;
+      const valueId = parseInt(String(selectEl.value ?? ''), 10);
+      if (!itemId || !checkboxId || !Number.isFinite(valueId)) return;
+
+      fetch(`/api/items/${itemId}/checkboxes/${checkboxId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ valueId })
+      })
+        .then((res) => {
+          if (!res.ok) throw new Error('Failed to save value');
+          return res.json();
+        })
+        .then(() => {
+          getRootFolders();
+        })
+        .catch((err) => {
+          console.error(err);
+          alert(err.message || 'Error saving value.');
+        });
+    }
+
+  </script>
+
+
+</body>
+
+</html>

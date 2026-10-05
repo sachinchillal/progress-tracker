@@ -1,0 +1,35 @@
+{
+  "values": {
+    "1": "Not Applicable",
+    "2": "Not Started",
+    "3": "In Progress",
+    "4": "Completed"
+  },
+  "checkboxes": [
+    {
+      "id": 1,
+      "name": "Class Notes",
+      "description": "Jot down the class notes"
+    },
+    {
+      "id": 2,
+      "name": "Assignment",
+      "description": "Assignment"
+    },
+    {
+      "id": 3,
+      "name": "Cloned",
+      "description": "Clone Assignment"
+    },
+    {
+      "id": 4,
+      "name": "Quiz",
+      "description": "Quiz"
+    },
+    {
+      "id": 5,
+      "name": "Test",
+      "description": "Test"
+    }
+  ]
+}
